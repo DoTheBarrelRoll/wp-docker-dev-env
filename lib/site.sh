@@ -213,7 +213,7 @@ site_facts_print() {
 # --- Render ------------------------------------------------------------------
 
 SITE_TEMPLATES="wp-template.yaml nginx.conf multisite-subdirectory.conf composer.json
-    php-fpm-dev.ini php-cli-dev.ini mu-dev-mail.php mu-dev-multisite.php uploads-proxy.conf"
+    php-fpm-dev.ini php-cli-dev.ini mu-dev-mail.php mu-dev-multisite.php mu-dev-csp.php uploads-proxy.conf"
 
 site_templates_check() {
     local template_dir="$1" template
@@ -269,6 +269,9 @@ site_render() {
         sed -e "s|\${PROD_URL}|$PROD_DOMAIN|g" \
             "$template_dir/uploads-proxy.conf" > "$outdir/nginx/configs/uploads-proxy.conf"
         SITE_RENDERED_FILES+=("nginx/configs/uploads-proxy.conf")
+        sed -e "s|\${PROD_URL}|$PROD_DOMAIN|g" \
+            "$template_dir/mu-dev-csp.php" > "$outdir/src/wp-content/mu-plugins/dev-csp.php"
+        SITE_RENDERED_FILES+=("src/wp-content/mu-plugins/dev-csp.php")
         uploads_fallback="include /etc/nginx/custom_includes/uploads-proxy.conf;"
     else
         uploads_fallback="return 404;"
@@ -325,6 +328,7 @@ site_managed_files() {
         php/php-cli-dev.ini \
         src/wp-content/mu-plugins/dev-mail.php \
         src/wp-content/mu-plugins/dev-multisite.php \
+        src/wp-content/mu-plugins/dev-csp.php \
         src/composer.json
 }
 

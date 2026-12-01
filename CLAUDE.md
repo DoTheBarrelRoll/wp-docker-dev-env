@@ -80,6 +80,7 @@ From `~/dev`:
 | `./setup-theme.sh <site> <slug>` | Yes. Clones, installs, builds and activates. May ask for `sudo` when the themes directory is not writable. |
 | `./create-site.sh [--multisite[=subdomain\|subdirectory]]` | No: interactive prompts and `sudo`. Ask the user to run it with `! ./create-site.sh`. |
 | `./delete-site.sh <site>` | No: destructive and interactive. Only the user runs it. |
+| `../pull-site.sh` from a site directory | No: replaces the local database and plugins from a server. Ask the user to run it. |
 | `cd traefik && docker compose up -d` | Yes. Starts the shared stack. |
 
 From `~/dev/<site>`:
@@ -123,7 +124,7 @@ These change shared state or cannot be undone, so confirm with the user first:
 - `./delete-site.sh`, and removing any site directory.
 - Editing `/etc/hosts`, and any `sudo` command.
 - `--update` without `--dry-run` first, especially `--all`.
-- `wp search-replace`, `wp db import`, `wp db reset` and WP Migrate pulls.
+- `wp search-replace`, `wp db import`, `wp db reset`, WP Migrate pulls and `pull-site.sh`.
 - Restarting or recreating `traefik` or `egress-proxy`, which affects every site at once.
 
 Secrets live in `traefik/templates/auth.json`, `traefik/templates/licenses.env`,

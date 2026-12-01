@@ -23,6 +23,7 @@ Single sites and multisite networks.
 - `create-site.sh` — creates a site. `--multisite[=subdomain|subdirectory]` makes it a network, `--update` re-renders an existing one.
 - `setup-theme.sh` — clones a theme from `github.com/redandbluefi` into a site and gets it ready to run.
 - `delete-site.sh` — removes a site, its database volume, its certificate and its Traefik entry.
+- `pull-site.sh` — pulls a site's database and plugins from a server over SSH.
 - `lib/site.sh` — what a site is made of, and how its project files are rendered. Sourced by all three scripts.
 - `traefik/` — the shared stack: the Traefik reverse proxy and the egress proxy. `dynamic_conf.yaml` and `certs/` are generated and not in version control.
 - `traefik/squid.conf` — the egress proxy, which carries the site containers' outbound HTTP and HTTPS.
@@ -34,6 +35,7 @@ Single sites and multisite networks.
   - `php-fpm-dev.ini`, `php-cli-dev.ini` — PHP overrides for the web and CLI containers.
   - `mu-dev-mail.php` — routes mail into Mailpit.
   - `mu-dev-multisite.php` — stores new subsites on https. Networks only.
+  - `mu-dev-csp.php` — adds the production origin to the theme's `img-src` and `media-src`, so redirected uploads pass the CSP. Only with a production domain.
   - `composer.json`, `auth.json.example` — WP Migrate DB Pro installation.
   - `licenses.env.example` — where the ACF Pro license key goes.
 
@@ -296,6 +298,38 @@ This is not the theme's own `.env`, which configures the asset build, see
 it themselves with `vlucas/phpdotenv`; those keep working as they are. A theme
 that calls `getenv()` without loading anything needs its values here instead.
 
+## Pulling from a server
+
+`pull-site.sh` copies a site's database and plugins from a server that has SSH
+access and WP-CLI, such as production or staging. Run it from the project
+directory:
+
+```sh
+cd my-blog
+../pull-site.sh --host example.com --user deploy --port 12345 --path /data/wordpress
+```
+
+`--path` is any directory where WP-CLI finds the site on the server. `--user`
+and `--port` can be left out when `~/.ssh/config` sets them. The values are saved to `remote.conf`, so after the first run `../pull-site.sh` is
+enough. It asks once before it starts, unless given `--yes`, and then:
+
+1. Streams `wp db export` from the server over SSH, gzipped, so the dump is
+   never written to the server's disk.
+2. Dumps the local database to `backups/<time>-local.sql.gz`, keeps the remote
+   dump next to it, drops the local database and imports the remote one.
+3. Sets `WORDPRESS_TABLE_PREFIX` in `.env` and recreates the `wordpress`
+   container when the server uses a different table prefix.
+4. Replaces the server's host name, read from its `home` option, with the local
+   domain, and `http://` with `https://` for it. `--no-replace` skips this.
+5. Sets the `admin` user's password to `password`, creating the user if the
+   server has none.
+6. Makes `src/wp-content/plugins` identical to the server's plugins directory
+   with `rsync --delete`. Plugins that exist only locally are removed, except
+   WP Migrate DB Pro.
+
+`--no-db` and `--no-plugins` run only one half. The dumps in `backups/` contain
+the server's personal data, so delete them when they are no longer needed.
+
 ## Daily use
 
 All commands are run from the project directory.
@@ -325,11 +359,11 @@ uncommitted and unpushed counts first, so nothing unsaved disappears by accident
 ## Configuration notes
 
 - **Where a change belongs.** Anything that should hold for every site goes in `traefik/templates/`, and `./create-site.sh --update --all` carries it to the sites that already exist. Anything true of one site goes in that site's `site.conf`. A file edited directly in a project is overwritten by the next update, which is what the confirmation before writing is for.
-- **PHP version.** Pinned in `traefik/templates/wp-template.yaml` (`wordpress:php8.4-fpm`, `wordpress:cli-php8.4`). Change it there to match the target hosting. WordPress core itself lives in `src/` and is pinned per project by the bind mount, not by the image tag.
+- **PHP and WordPress version.** Pinned in `traefik/templates/wp-template.yaml` (`wordpress:7.1.5-php8.4-fpm`, `wordpress:cli-php8.4`). Change the PHP part there to match the target hosting. The WordPress part sets the core a new site starts with: the image copies it into an empty `src/` once, and from then on core lives in `src/` and is pinned per project by the bind mount. Update an existing site with `docker compose run --rm wp-cli wp core update`.
 - **Database.** MariaDB 11.8, pinned in the same template. It is the engine the WP-CLI image can talk to: against MySQL 8.0 its MariaDB client rejects the server's self-signed certificate and cannot load `caching_sha2_password`, which breaks every `wp db` command. WordPress connects as the `wordpress` user, the same as in production. The `root` account still exists: `docker compose exec mysql mariadb -uroot -prootpassword wordpress`.
 - **Site URL.** `WP_HOME` and `WP_SITEURL` are defined in the compose file, so a single site stays on its local domain even right after a production database import. `wp search-replace` is still needed for URLs inside post content. A network does not get them, see [Multisite](#multisite).
 - **PHP limits.** 128M uploads, 512M memory and 300s execution time for web requests; 1024M and no time limit for WP-CLI. Edit the templates and run `--update`, or edit `php/php-fpm-dev.ini` and `php/php-cli-dev.ini` in the project for a change that only holds until the next update.
-- **Uploads fallback.** With a production domain configured, a request for an upload that does not exist locally is redirected to production, so a database import does not need the media library. The rule lives in `nginx/configs/uploads-proxy.conf`.
+- **Uploads fallback.** With a production domain configured, a request for an upload that does not exist locally is redirected to production, so a database import does not need the media library. The rule lives in `nginx/configs/uploads-proxy.conf`. The browser checks the redirect target against the page's Content Security Policy, so the `dev-csp.php` mu-plugin adds the production origin to `img-src` and `media-src` in any policy sent through the `wp_headers` filter. A theme that sends its policy with `header()` directly is not covered.
 - **Outbound connections.** Everything the `wordpress`, `wp-setup` and `wp-cli` containers send out goes through `egress-proxy`, see [Outbound connections](#outbound-connections).
 - **Restart policy.** Containers use `restart: "no"`, so nothing comes back after a reboot. Start the projects you are working on with `docker compose up -d`.
 

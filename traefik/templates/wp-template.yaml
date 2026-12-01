@@ -1,8 +1,10 @@
 # Generated per site by create-site.sh.
 #
 # Image tags are pinned so that the PHP version cannot change under a project
-# when images are pulled again. WordPress core itself lives in ./src and is
-# therefore pinned per project by the bind mount, not by the image tag.
+# when images are pulled again. The wordpress tag also pins the WordPress core
+# that the image copies into an empty ./src when a site is created. After that
+# core lives in ./src and is pinned per project by the bind mount, so bumping
+# the tag changes only new sites.
 
 # Per-site environment variables, for the values a theme or plugin reads with
 # getenv(): API keys, tokens, feature switches. create-site.sh writes the file
@@ -46,7 +48,7 @@ x-wp-env: &wp-env
   WORDPRESS_CONFIG_EXTRA: |
     define( 'FS_METHOD', 'direct' );
     define( 'WP_DEBUG_LOG', true );
-    define( 'WP_DEBUG_DISPLAY', false );
+    define( 'WP_DEBUG_DISPLAY', true );
     define( 'SCRIPT_DEBUG', true );
     define( 'WP_ENVIRONMENT_TYPE', 'local' );
     define( 'AUTOMATIC_UPDATER_DISABLED', true );
@@ -90,7 +92,7 @@ services:
     restart: "no"
 
   wordpress:
-    image: wordpress:php8.4-fpm
+    image: wordpress:7.1.5-php8.4-fpm
     container_name: ${SITE_NAME}-app
     depends_on:
       mysql:
